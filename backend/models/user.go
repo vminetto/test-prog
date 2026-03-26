@@ -14,11 +14,11 @@ type User struct {
 	ID          uint      `json:"id" gorm:"primaryKey;autoIncrement"`
 	Email       string    `json:"email" gorm:"unique;not null"`
 	Password    string    `json:"-" gorm:"not null"`
-	Role        UserRole  `json:"role" gorm:"default:'professional';not null"`
+	Role        UserRole  `json:"role" gorm:"type:varchar(20);default:professional"`
 	Name        string    `json:"name"`
 	Phone       string    `json:"phone"`
 	CompanyName string    `json:"company_name"`
-	CNPJ        string    `json:"cnpj"`
+	Cnpj        string    `json:"cnpj" gorm:"column:cnpj"`
 	LinkedIn    string    `json:"linkedin"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`

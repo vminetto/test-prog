@@ -65,7 +65,7 @@ func Register(c *gin.Context) {
 		Name:        input.Name,
 		Phone:       input.Phone,
 		CompanyName: input.CompanyName,
-		CNPJ:        input.CNPJ,
+		Cnpj:        input.CNPJ,
 		LinkedIn:    input.LinkedIn,
 	}
 
@@ -139,7 +139,7 @@ func userResponse(u models.User) gin.H {
 		"name":         u.Name,
 		"phone":        u.Phone,
 		"company_name": u.CompanyName,
-		"cnpj":         u.CNPJ,
+		"cnpj":         u.Cnpj,
 		"linkedin":     u.LinkedIn,
 		"created_at":   u.CreatedAt,
 	}

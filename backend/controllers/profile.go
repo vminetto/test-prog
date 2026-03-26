@@ -43,7 +43,7 @@ func UpdateProfile(c *gin.Context) {
 	user.Name = input.Name
 	user.Phone = input.Phone
 	user.CompanyName = input.CompanyName
-	user.CNPJ = input.CNPJ
+	user.Cnpj = input.CNPJ
 	user.LinkedIn = input.LinkedIn
 
 	if result := config.DB.Save(&user); result.Error != nil {
