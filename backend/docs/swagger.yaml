@@ -4,13 +4,28 @@ info:
   description: |
     API REST para plataforma de recrutamento e seleção de vagas.
 
+    ## Perfis de acesso
+
+    | Perfil | Descrição |
+    |---|---|
+    | `admin` | Gerencia todos os usuários. Criado automaticamente no boot. |
+    | `company` | Cria e gerencia vagas. Visualiza candidatos com seus contatos. |
+    | `professional` | Busca vagas e gerencia suas candidaturas. |
+
     ## Autenticação
-    Todos os endpoints protegidos requerem um token JWT no header:
+    Todos os endpoints protegidos exigem token JWT no header:
     ```
     Authorization: Bearer <token>
     ```
     O token é obtido via `/auth/register` ou `/auth/login` e expira em **24 horas**.
-  version: 1.0.0
+    O campo `role` é embutido no token — não é necessário passá-lo em chamadas subsequentes.
+
+    ## Credenciais padrão (admin)
+    ```
+    email: admin@recrutamento.com
+    senha: admin123
+    ```
+  version: 2.0.0
   contact:
     name: vminetto
 
@@ -20,11 +35,17 @@ servers:
 
 tags:
   - name: Auth
-    description: Registro, login e perfil do usuário
+    description: Registro, login e perfil autenticado
+  - name: Profile
+    description: Perfil do usuário logado
   - name: Jobs
-    description: Gerenciamento de vagas
-  - name: Applications
-    description: Candidaturas a vagas
+    description: Gerenciamento de vagas (leitura pública; escrita apenas para Empresa)
+  - name: Applications — Professional
+    description: Candidaturas do ponto de vista do Profissional
+  - name: Applications — Company
+    description: Candidaturas do ponto de vista da Empresa
+  - name: Admin
+    description: Gerenciamento de usuários (apenas Admin)
 
 # ─────────────────────────────────────────────
 # Security scheme
@@ -35,14 +56,20 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: Token JWT obtido via /auth/login ou /auth/register
 
   # ─── Schemas ───────────────────────────────
   schemas:
 
-    # --- Auth ---
+    UserRole:
+      type: string
+      enum: [admin, company, professional]
+      example: professional
+
+    # --- Auth input ---
     RegisterInput:
       type: object
-      required: [email, password]
+      required: [email, password, role, name]
       properties:
         email:
           type: string
@@ -52,6 +79,26 @@ components:
           type: string
           minLength: 6
           example: "senha123"
+        role:
+          $ref: '#/components/schemas/UserRole'
+          description: Apenas `company` ou `professional` são aceitos no auto-cadastro
+        name:
+          type: string
+          example: João Silva
+        phone:
+          type: string
+          example: "(11) 99999-9999"
+        company_name:
+          type: string
+          description: Obrigatório quando role = company
+          example: TechCorp Ltda
+        cnpj:
+          type: string
+          example: "00.000.000/0001-00"
+        linkedin:
+          type: string
+          description: Relevante quando role = professional
+          example: linkedin.com/in/joaosilva
 
     LoginInput:
       type: object
@@ -70,12 +117,13 @@ components:
       properties:
         token:
           type: string
+          description: JWT válido por 24 horas (contém user_id e role)
           example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
         user:
-          $ref: '#/components/schemas/User'
+          $ref: '#/components/schemas/UserResponse'
 
     # --- User ---
-    User:
+    UserResponse:
       type: object
       properties:
         id:
@@ -85,6 +133,46 @@ components:
           type: string
           format: email
           example: joao@email.com
+        role:
+          $ref: '#/components/schemas/UserRole'
+        name:
+          type: string
+          example: João Silva
+        phone:
+          type: string
+          example: "(11) 99999-9999"
+        company_name:
+          type: string
+          example: TechCorp Ltda
+        cnpj:
+          type: string
+          example: "00.000.000/0001-00"
+        linkedin:
+          type: string
+          example: linkedin.com/in/joaosilva
+        created_at:
+          type: string
+          format: date-time
+
+    UpdateProfileInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          example: João Silva
+        phone:
+          type: string
+          example: "(11) 99999-9999"
+        company_name:
+          type: string
+          example: TechCorp Ltda
+        cnpj:
+          type: string
+          example: "00.000.000/0001-00"
+        linkedin:
+          type: string
+          example: linkedin.com/in/joaosilva
 
     # --- Job ---
     JobInput:
@@ -130,7 +218,7 @@ components:
           example: "R$ 8.000 - 12.000"
         user_id:
           type: integer
-          example: 1
+          example: 3
         created_at:
           type: string
           format: date-time
@@ -138,20 +226,39 @@ components:
           type: string
           format: date-time
         user:
-          $ref: '#/components/schemas/User'
+          $ref: '#/components/schemas/UserResponse'
 
     # --- Application ---
+    ApplicationStatus:
+      type: string
+      enum: [pending, reviewed, accepted, rejected]
+      description: |
+        - `pending` — candidatura recebida, ainda não analisada
+        - `reviewed` — em análise pela empresa
+        - `accepted` — candidato aprovado
+        - `rejected` — candidato reprovado
+      example: pending
+
     ApplicationInput:
       type: object
       properties:
         message:
           type: string
-          example: "Tenho 5 anos de experiência com Go e estou muito interessado na vaga."
+          example: "Tenho 5 anos de experiência com Go e estou muito interessado."
 
-    ApplicationStatus:
-      type: string
-      enum: [pending, reviewed, accepted, rejected]
-      example: pending
+    UpdateApplicationInput:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Atualizei minha mensagem com informações mais recentes."
+
+    UpdateApplicationStatusInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
 
     Application:
       type: object
@@ -161,7 +268,7 @@ components:
           example: 7
         user_id:
           type: integer
-          example: 3
+          example: 5
         job_id:
           type: integer
           example: 42
@@ -179,9 +286,32 @@ components:
         job:
           $ref: '#/components/schemas/Job'
         user:
-          $ref: '#/components/schemas/User'
+          $ref: '#/components/schemas/UserResponse'
 
-    # --- Errors ---
+    # --- Admin ---
+    AdminUpdateUserInput:
+      type: object
+      required: [name, role]
+      properties:
+        name:
+          type: string
+          example: João Silva
+        role:
+          $ref: '#/components/schemas/UserRole'
+        phone:
+          type: string
+          example: "(11) 99999-9999"
+        company_name:
+          type: string
+          example: TechCorp Ltda
+        cnpj:
+          type: string
+          example: "00.000.000/0001-00"
+        linkedin:
+          type: string
+          example: linkedin.com/in/joaosilva
+
+    # --- Respostas genéricas ---
     ErrorResponse:
       type: object
       properties:
@@ -207,16 +337,38 @@ paths:
     post:
       tags: [Auth]
       summary: Cadastro de novo usuário
-      description: Cria uma nova conta e retorna um token JWT válido por 24 horas.
+      description: |
+        Cria uma conta e retorna JWT válido por 24h.
+
+        **Restrições:**
+        - `role` deve ser `company` ou `professional` (admin não pode se auto-cadastrar)
+        - Para role `company`, o campo `company_name` é obrigatório
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RegisterInput'
-            example:
-              email: joao@email.com
-              password: "senha123"
+            examples:
+              professional:
+                summary: Profissional
+                value:
+                  email: joao@email.com
+                  password: "senha123"
+                  role: professional
+                  name: João Silva
+                  phone: "(11) 99999-9999"
+                  linkedin: linkedin.com/in/joaosilva
+              company:
+                summary: Empresa
+                value:
+                  email: rh@techcorp.com.br
+                  password: "senha123"
+                  role: company
+                  name: Maria Santos
+                  phone: "(11) 3333-4444"
+                  company_name: TechCorp Ltda
+                  cnpj: "12.345.678/0001-99"
       responses:
         '201':
           description: Usuário criado com sucesso
@@ -225,13 +377,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
         '400':
-          description: Dados inválidos (e-mail malformado, senha curta)
+          description: Dados inválidos ou perfil não permitido
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-              example:
-                error: "Key: 'RegisterInput.Password' Error:Field validation for 'Password' failed on the 'min' tag"
+              examples:
+                invalid_role:
+                  value: { error: "Perfil inválido. Use 'company' ou 'professional'" }
+                missing_company:
+                  value: { error: "Nome da empresa é obrigatório para o perfil Empresa" }
         '409':
           description: E-mail já cadastrado
           content:
@@ -240,27 +395,29 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               example:
                 error: "Email já cadastrado"
-        '500':
-          description: Erro interno do servidor
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/login:
     post:
       tags: [Auth]
       summary: Login
-      description: Autentica o usuário e retorna um token JWT válido por 24 horas.
+      description: Autentica e retorna JWT com `role` embutida.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/LoginInput'
-            example:
-              email: joao@email.com
-              password: "senha123"
+            examples:
+              admin:
+                summary: Admin padrão
+                value:
+                  email: admin@recrutamento.com
+                  password: admin123
+              user:
+                summary: Usuário comum
+                value:
+                  email: joao@email.com
+                  password: "senha123"
       responses:
         '200':
           description: Login realizado com sucesso
@@ -268,14 +425,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
-        '400':
-          description: Dados inválidos
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: E-mail ou senha incorretos
+          description: Credenciais inválidas
           content:
             application/json:
               schema:
@@ -286,28 +437,60 @@ paths:
   /auth/me:
     get:
       tags: [Auth]
-      summary: Perfil do usuário autenticado
+      summary: Dados do usuário autenticado
       security:
         - BearerAuth: []
       responses:
         '200':
-          description: Dados do usuário autenticado
+          description: Perfil completo do usuário logado
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/UserResponse'
         '401':
-          description: Token inválido ou ausente
+          $ref: '#/components/responses/Unauthorized'
+
+  # ══════════ PROFILE ══════════
+
+  /profile:
+    get:
+      tags: [Profile]
+      summary: Obter perfil próprio
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Dados completos do perfil
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Usuário não encontrado
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    put:
+      tags: [Profile]
+      summary: Atualizar perfil próprio
+      description: Atualiza nome, telefone e campos específicos do perfil (empresa/profissional).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileInput'
+      responses:
+        '200':
+          description: Perfil atualizado
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   # ══════════ JOBS ══════════
 
@@ -316,18 +499,20 @@ paths:
       tags: [Jobs]
       summary: Listar vagas
       description: |
-        Retorna todas as vagas ordenadas por data de criação (mais recentes primeiro).
-        Suporta busca por palavras-chave nos campos título, descrição, empresa e localização (case-insensitive).
+        Retorna vagas ordenadas por data (mais recentes primeiro).
+        Busca case-insensitive nos campos título, descrição, empresa e localização.
+
+        **Acesso:** todos os perfis autenticados
       security:
         - BearerAuth: []
       parameters:
         - name: search
           in: query
           required: false
-          description: Termo de busca (busca em título, descrição, empresa e localização)
+          description: Termo de busca
           schema:
             type: string
-            example: "golang"
+            example: golang
       responses:
         '200':
           description: Lista de vagas
@@ -338,22 +523,15 @@ paths:
                 items:
                   $ref: '#/components/schemas/Job'
         '401':
-          description: Token inválido ou ausente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Erro interno
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
 
     post:
       tags: [Jobs]
       summary: Criar vaga
-      description: Cria uma nova vaga associada ao usuário autenticado.
+      description: |
+        Cria uma nova vaga associada ao usuário autenticado.
+
+        **Acesso:** apenas `company`
       security:
         - BearerAuth: []
       requestBody:
@@ -370,43 +548,27 @@ paths:
               salary: "R$ 10.000 - 14.000"
       responses:
         '201':
-          description: Vaga criada com sucesso
+          description: Vaga criada
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Job'
         '400':
-          description: Dados inválidos (campos obrigatórios ausentes)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Token inválido ou ausente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Erro interno
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /jobs/{id}:
     get:
       tags: [Jobs]
       summary: Detalhes de uma vaga
+      description: "**Acesso:** todos os perfis autenticados"
       security:
         - BearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-            example: 42
+        - $ref: '#/components/parameters/IDParam'
       responses:
         '200':
           description: Detalhes da vaga
@@ -415,33 +577,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/Job'
         '401':
-          description: Token inválido ou ausente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Vaga não encontrada
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              example:
-                error: "Vaga não encontrada"
+          $ref: '#/components/responses/NotFound'
 
     put:
       tags: [Jobs]
       summary: Atualizar vaga
-      description: Atualiza uma vaga. Somente o criador da vaga pode editá-la.
+      description: |
+        Atualiza uma vaga existente. Apenas o criador da vaga pode editá-la.
+
+        **Acesso:** apenas `company`
       security:
         - BearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-            example: 42
+        - $ref: '#/components/parameters/IDParam'
       requestBody:
         required: true
         content:
@@ -456,42 +606,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/Job'
         '400':
-          description: Dados inválidos
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Token inválido ou ausente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Vaga não encontrada ou sem permissão
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              example:
-                error: "Vaga não encontrada ou sem permissão"
+          $ref: '#/components/responses/NotFound'
 
     delete:
       tags: [Jobs]
       summary: Remover vaga
-      description: Remove uma vaga. Somente o criador pode excluir.
+      description: |
+        Remove a vaga. Apenas o criador pode excluir.
+
+        **Acesso:** apenas `company`
       security:
         - BearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-            example: 42
+        - $ref: '#/components/parameters/IDParam'
       responses:
         '200':
-          description: Vaga removida com sucesso
+          description: Vaga removida
           content:
             application/json:
               schema:
@@ -499,28 +635,22 @@ paths:
               example:
                 message: "Vaga removida com sucesso"
         '401':
-          description: Token inválido ou ausente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Vaga não encontrada ou sem permissão
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
 
   /my-jobs:
     get:
       tags: [Jobs]
-      summary: Minhas vagas
-      description: Retorna todas as vagas criadas pelo usuário autenticado.
+      summary: Vagas criadas pela empresa logada
+      description: "**Acesso:** apenas `company`"
       security:
         - BearerAuth: []
       responses:
         '200':
-          description: Lista de vagas do usuário
+          description: Lista de vagas da empresa
           content:
             application/json:
               schema:
@@ -528,40 +658,28 @@ paths:
                 items:
                   $ref: '#/components/schemas/Job'
         '401':
-          description: Token inválido ou ausente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Erro interno
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
-  # ══════════ APPLICATIONS ══════════
+  # ══════════ APPLICATIONS — PROFESSIONAL ══════════
 
   /jobs/{id}/apply:
     post:
-      tags: [Applications]
+      tags: [Applications — Professional]
       summary: Candidatar-se a uma vaga
       description: |
-        Envia uma candidatura para a vaga especificada.
+        Envia candidatura para a vaga especificada.
 
         **Restrições:**
         - Não é possível candidatar-se à própria vaga
         - Não é possível candidatar-se duas vezes à mesma vaga
+
+        **Acesso:** apenas `professional`
       security:
         - BearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID da vaga
-          schema:
-            type: integer
-            example: 42
+        - $ref: '#/components/parameters/IDParam'
       requestBody:
         required: false
         content:
@@ -569,16 +687,16 @@ paths:
             schema:
               $ref: '#/components/schemas/ApplicationInput'
             example:
-              message: "Tenho 5 anos de experiência com Go e estou muito interessado nesta oportunidade."
+              message: "Tenho 5 anos de experiência com Go. Aguardo contato!"
       responses:
         '201':
-          description: Candidatura realizada com sucesso
+          description: Candidatura criada com status `pending`
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Application'
         '400':
-          description: Tentativa de candidatura à própria vaga
+          description: Candidatura à própria vaga
           content:
             application/json:
               schema:
@@ -586,17 +704,11 @@ paths:
               example:
                 error: "Você não pode se candidatar à sua própria vaga"
         '401':
-          description: Token inválido ou ausente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Vaga não encontrada
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/NotFound'
         '409':
           description: Candidatura duplicada
           content:
@@ -605,30 +717,17 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               example:
                 error: "Você já se candidatou a esta vaga"
-        '500':
-          description: Erro interno
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
 
-  /jobs/{id}/applications:
+  /my-applications:
     get:
-      tags: [Applications]
-      summary: Candidaturas recebidas em uma vaga
+      tags: [Applications — Professional]
+      summary: Minhas candidaturas
       description: |
-        Retorna todas as candidaturas para a vaga especificada.
-        **Somente o criador da vaga pode acessar este endpoint.**
+        Retorna candidaturas do profissional logado com detalhes da vaga.
+
+        **Acesso:** apenas `professional`
       security:
         - BearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID da vaga
-          schema:
-            type: integer
-            example: 42
       responses:
         '200':
           description: Lista de candidaturas
@@ -639,45 +738,288 @@ paths:
                 items:
                   $ref: '#/components/schemas/Application'
         '401':
-          description: Token inválido ou ausente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Vaga não encontrada ou sem permissão
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              example:
-                error: "Vaga não encontrada ou sem permissão"
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
-  /my-applications:
-    get:
-      tags: [Applications]
-      summary: Minhas candidaturas
-      description: Retorna todas as candidaturas enviadas pelo usuário autenticado, com detalhes da vaga.
+  /my-applications/{id}:
+    put:
+      tags: [Applications — Professional]
+      summary: Editar mensagem da candidatura
+      description: |
+        Atualiza a mensagem de uma candidatura existente.
+        Apenas o próprio candidato pode editar.
+
+        **Acesso:** apenas `professional`
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IDParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateApplicationInput'
       responses:
         '200':
-          description: Lista de candidaturas do usuário
+          description: Candidatura atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags: [Applications — Professional]
+      summary: Cancelar candidatura
+      description: |
+        Remove a candidatura do profissional logado.
+
+        **Acesso:** apenas `professional`
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IDParam'
+      responses:
+        '200':
+          description: Candidatura cancelada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: "Candidatura cancelada com sucesso"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ══════════ APPLICATIONS — COMPANY ══════════
+
+  /jobs/{id}/applications:
+    get:
+      tags: [Applications — Company]
+      summary: Candidatos de uma vaga
+      description: |
+        Retorna todas as candidaturas para a vaga especificada, incluindo
+        dados de contato completos do candidato (nome, e-mail, telefone, LinkedIn).
+
+        Apenas o dono da vaga pode acessar este endpoint.
+
+        **Acesso:** apenas `company`
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IDParam'
+      responses:
+        '200':
+          description: Lista de candidaturas com dados do candidato
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/Application'
+              example:
+                - id: 7
+                  user_id: 5
+                  job_id: 42
+                  status: pending
+                  message: "Tenho 5 anos de experiência com Go."
+                  created_at: "2026-03-25T18:00:00Z"
+                  user:
+                    id: 5
+                    name: João Silva
+                    email: joao@email.com
+                    phone: "(11) 99999-9999"
+                    linkedin: linkedin.com/in/joaosilva
+                    role: professional
         '401':
-          description: Token inválido ou ausente
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /applications/{id}/status:
+    patch:
+      tags: [Applications — Company]
+      summary: Atualizar status de uma candidatura
+      description: |
+        Permite à empresa alterar o status de uma candidatura recebida.
+
+        O dono da vaga é validado internamente — a empresa só pode atualizar
+        candidaturas de suas próprias vagas.
+
+        **Acesso:** apenas `company`
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IDParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateApplicationStatusInput'
+            examples:
+              em_analise:
+                summary: Mover para análise
+                value: { status: reviewed }
+              aprovado:
+                summary: Aprovar candidato
+                value: { status: accepted }
+              reprovado:
+                summary: Reprovar candidato
+                value: { status: rejected }
+      responses:
+        '200':
+          description: Status atualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuário não é dono da vaga desta candidatura
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Erro interno
+              example:
+                error: "Sem permissão para atualizar esta candidatura"
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ══════════ ADMIN ══════════
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: Listar todos os usuários
+      description: "**Acesso:** apenas `admin`"
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Lista de todos os usuários cadastrados
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/users/{id}:
+    put:
+      tags: [Admin]
+      summary: Editar usuário
+      description: |
+        Atualiza perfil e role de qualquer usuário.
+
+        **Acesso:** apenas `admin`
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IDParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUpdateUserInput'
+            examples:
+              promover_admin:
+                summary: Promover para admin
+                value:
+                  name: João Silva
+                  role: admin
+                  phone: ""
+              editar_empresa:
+                summary: Editar empresa
+                value:
+                  name: Maria Santos
+                  role: company
+                  phone: "(11) 3333-4444"
+                  company_name: TechCorp Ltda
+                  cnpj: "12.345.678/0001-99"
+      responses:
+        '200':
+          description: Usuário atualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ─── Reusable responses & parameters ──────
+  responses: {}
+
+components:
+  responses:
+    Unauthorized:
+      description: Token ausente, inválido ou expirado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: "Token inválido ou expirado"
+
+    Forbidden:
+      description: Perfil sem permissão para este endpoint
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: "Acesso negado para este perfil"
+
+    NotFound:
+      description: Recurso não encontrado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: "Recurso não encontrado"
+
+    BadRequest:
+      description: Dados de entrada inválidos
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  parameters:
+    IDParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        example: 1
