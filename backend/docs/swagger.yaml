@@ -1,0 +1,683 @@
+openapi: 3.0.3
+info:
+  title: Recrutamento & Seleção API
+  description: |
+    API REST para plataforma de recrutamento e seleção de vagas.
+
+    ## Autenticação
+    Todos os endpoints protegidos requerem um token JWT no header:
+    ```
+    Authorization: Bearer <token>
+    ```
+    O token é obtido via `/auth/register` ou `/auth/login` e expira em **24 horas**.
+  version: 1.0.0
+  contact:
+    name: vminetto
+
+servers:
+  - url: http://localhost:8080/api
+    description: Desenvolvimento local
+
+tags:
+  - name: Auth
+    description: Registro, login e perfil do usuário
+  - name: Jobs
+    description: Gerenciamento de vagas
+  - name: Applications
+    description: Candidaturas a vagas
+
+# ─────────────────────────────────────────────
+# Security scheme
+# ─────────────────────────────────────────────
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  # ─── Schemas ───────────────────────────────
+  schemas:
+
+    # --- Auth ---
+    RegisterInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: joao@email.com
+        password:
+          type: string
+          minLength: 6
+          example: "senha123"
+
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: joao@email.com
+        password:
+          type: string
+          example: "senha123"
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        user:
+          $ref: '#/components/schemas/User'
+
+    # --- User ---
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        email:
+          type: string
+          format: email
+          example: joao@email.com
+
+    # --- Job ---
+    JobInput:
+      type: object
+      required: [title, description, company]
+      properties:
+        title:
+          type: string
+          example: Desenvolvedor Full Stack
+        description:
+          type: string
+          example: "Vaga para desenvolvedor com experiência em Go e React."
+        company:
+          type: string
+          example: TechCorp Ltda
+        location:
+          type: string
+          example: "São Paulo, SP / Remoto"
+        salary:
+          type: string
+          example: "R$ 8.000 - 12.000"
+
+    Job:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 42
+        title:
+          type: string
+          example: Desenvolvedor Full Stack
+        description:
+          type: string
+          example: "Vaga para desenvolvedor com experiência em Go e React."
+        company:
+          type: string
+          example: TechCorp Ltda
+        location:
+          type: string
+          example: "São Paulo, SP"
+        salary:
+          type: string
+          example: "R$ 8.000 - 12.000"
+        user_id:
+          type: integer
+          example: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/User'
+
+    # --- Application ---
+    ApplicationInput:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Tenho 5 anos de experiência com Go e estou muito interessado na vaga."
+
+    ApplicationStatus:
+      type: string
+      enum: [pending, reviewed, accepted, rejected]
+      example: pending
+
+    Application:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 7
+        user_id:
+          type: integer
+          example: 3
+        job_id:
+          type: integer
+          example: 42
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
+        message:
+          type: string
+          example: "Tenho 5 anos de experiência com Go."
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        job:
+          $ref: '#/components/schemas/Job'
+        user:
+          $ref: '#/components/schemas/User'
+
+    # --- Errors ---
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Mensagem de erro descritiva"
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Operação realizada com sucesso"
+
+# ─────────────────────────────────────────────
+# Paths
+# ─────────────────────────────────────────────
+paths:
+
+  # ══════════ AUTH ══════════
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Cadastro de novo usuário
+      description: Cria uma nova conta e retorna um token JWT válido por 24 horas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterInput'
+            example:
+              email: joao@email.com
+              password: "senha123"
+      responses:
+        '201':
+          description: Usuário criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Dados inválidos (e-mail malformado, senha curta)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Key: 'RegisterInput.Password' Error:Field validation for 'Password' failed on the 'min' tag"
+        '409':
+          description: E-mail já cadastrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Email já cadastrado"
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login
+      description: Autentica o usuário e retorna um token JWT válido por 24 horas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+            example:
+              email: joao@email.com
+              password: "senha123"
+      responses:
+        '200':
+          description: Login realizado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: E-mail ou senha incorretos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Email ou senha inválidos"
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Perfil do usuário autenticado
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Dados do usuário autenticado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Usuário não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ══════════ JOBS ══════════
+
+  /jobs:
+    get:
+      tags: [Jobs]
+      summary: Listar vagas
+      description: |
+        Retorna todas as vagas ordenadas por data de criação (mais recentes primeiro).
+        Suporta busca por palavras-chave nos campos título, descrição, empresa e localização (case-insensitive).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Termo de busca (busca em título, descrição, empresa e localização)
+          schema:
+            type: string
+            example: "golang"
+      responses:
+        '200':
+          description: Lista de vagas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Job'
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      tags: [Jobs]
+      summary: Criar vaga
+      description: Cria uma nova vaga associada ao usuário autenticado.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobInput'
+            example:
+              title: Desenvolvedor Backend Go
+              description: "Vaga para desenvolvedor Go com experiência em APIs REST e PostgreSQL."
+              company: TechCorp Ltda
+              location: "São Paulo, SP / Remoto"
+              salary: "R$ 10.000 - 14.000"
+      responses:
+        '201':
+          description: Vaga criada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          description: Dados inválidos (campos obrigatórios ausentes)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /jobs/{id}:
+    get:
+      tags: [Jobs]
+      summary: Detalhes de uma vaga
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 42
+      responses:
+        '200':
+          description: Detalhes da vaga
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Vaga não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Vaga não encontrada"
+
+    put:
+      tags: [Jobs]
+      summary: Atualizar vaga
+      description: Atualiza uma vaga. Somente o criador da vaga pode editá-la.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 42
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobInput'
+      responses:
+        '200':
+          description: Vaga atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Vaga não encontrada ou sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Vaga não encontrada ou sem permissão"
+
+    delete:
+      tags: [Jobs]
+      summary: Remover vaga
+      description: Remove uma vaga. Somente o criador pode excluir.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 42
+      responses:
+        '200':
+          description: Vaga removida com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: "Vaga removida com sucesso"
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Vaga não encontrada ou sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /my-jobs:
+    get:
+      tags: [Jobs]
+      summary: Minhas vagas
+      description: Retorna todas as vagas criadas pelo usuário autenticado.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Lista de vagas do usuário
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Job'
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ══════════ APPLICATIONS ══════════
+
+  /jobs/{id}/apply:
+    post:
+      tags: [Applications]
+      summary: Candidatar-se a uma vaga
+      description: |
+        Envia uma candidatura para a vaga especificada.
+
+        **Restrições:**
+        - Não é possível candidatar-se à própria vaga
+        - Não é possível candidatar-se duas vezes à mesma vaga
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da vaga
+          schema:
+            type: integer
+            example: 42
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationInput'
+            example:
+              message: "Tenho 5 anos de experiência com Go e estou muito interessado nesta oportunidade."
+      responses:
+        '201':
+          description: Candidatura realizada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+        '400':
+          description: Tentativa de candidatura à própria vaga
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Você não pode se candidatar à sua própria vaga"
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Vaga não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Candidatura duplicada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Você já se candidatou a esta vaga"
+        '500':
+          description: Erro interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /jobs/{id}/applications:
+    get:
+      tags: [Applications]
+      summary: Candidaturas recebidas em uma vaga
+      description: |
+        Retorna todas as candidaturas para a vaga especificada.
+        **Somente o criador da vaga pode acessar este endpoint.**
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da vaga
+          schema:
+            type: integer
+            example: 42
+      responses:
+        '200':
+          description: Lista de candidaturas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Application'
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Vaga não encontrada ou sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Vaga não encontrada ou sem permissão"
+
+  /my-applications:
+    get:
+      tags: [Applications]
+      summary: Minhas candidaturas
+      description: Retorna todas as candidaturas enviadas pelo usuário autenticado, com detalhes da vaga.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Lista de candidaturas do usuário
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Application'
+        '401':
+          description: Token inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
