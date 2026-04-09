@@ -42,5 +42,5 @@ psql postgresql://postgres:postgres@localhost:5432/recrutamento -c "SELECT 1"
 
 ## Pastas
 
-- `backend/` — API Go (a implementar)
+- `backend/` — API Go
 - `frontend/` — SPA React (a implementar)
