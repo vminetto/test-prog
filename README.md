@@ -1,33 +1,46 @@
-# 📋 Projeto Recrutamento & Seleção
+# Recrutamento & Seleção
 
-Este repositório contém a implementação de um sistema de **Recrutamento e Seleção**, com **backend** em Go (framework Gin) e **frontend** em TypeScript (React + Vite). O objetivo é gerir candidatos, vagas e etapas de processo seletivo de forma simples e organizada.
+Sistema de recrutamento com backend em **Go** (Gin, GORM) e frontend em **TypeScript** (React, Vite, Axios).
 
-1. Tela de cadastro (EMAIL e SENHA)
-2. Tela de login (EMAIL e SENHA)
-3. Tela quando logado (Minhas vagas / Minhas candidaturas)
+## Requisitos do produto
+
+1. Cadastro (e-mail e senha)
+2. Login (e-mail e senha)
+3. Área logada: minhas vagas / minhas candidaturas (e busca de vagas)
 4. Registro de vagas
-5. Cadastro em vaga
+5. Candidatura em vaga
 6. Busca de vagas
 
-Atualizar a tela não posso perder o login, quando logado não posso entrar na tela de login e registro.
+Sessão: ao atualizar a página o login não deve ser perdido. Utilizador autenticado não acede às rotas de login e registo.
 
-## NÃO UTILIZE NEXT.JS
+**Não utilizar Next.js** — apenas React com Vite.
 
+## Stack
 
----
+| Camada   | Tecnologias                          |
+| -------- | ------------------------------------ |
+| Backend  | Go, Gin, GORM, PostgreSQL            |
+| Frontend | TypeScript, React, Vite, Axios       |
 
-## 📚 Tecnologias
+## Banco de dados (PostgreSQL)
 
-### Backend
-- [Go](https://golang.org/)  
-- [Gin Web Framework](https://github.com/gin-gonic/gin)  
-- [GORM](https://gorm.io/)  
-- PostgreSQL  
+Subir o Postgres com Docker:
 
-### Frontend
-- [TypeScript](https://www.typescriptlang.org/)  
-- [React](https://reactjs.org/)  
-- [Vite](https://vitejs.dev/)  
-- [Axios](https://github.com/axios/axios)  
+```bash
+docker compose up -d
+```
 
----
+- Base: `recrutamento`
+- Utilizador / senha: `postgres` / `postgres`
+- Porta: `5432`
+
+Para testar a ligação (com `psql` instalado):
+
+```bash
+psql postgresql://postgres:postgres@localhost:5432/recrutamento -c "SELECT 1"
+```
+
+## Pastas
+
+- `backend/` — API Go (a implementar)
+- `frontend/` — SPA React (a implementar)
